@@ -1,6 +1,6 @@
 {
   "name": "usa2-inventario",
-  "version": "4.0.0",
+  "version": "5.0.0",
   "private": true,
   "scripts": {
     "dev": "next dev",
@@ -27,7 +27,7 @@
     "typescript": "^5.9.3"
   },
   "engines": {
-    "node": ">=22.13.0"
+    "node": "22.x"
   },
   "type": "module"
 }

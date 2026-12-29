@@ -14,9 +14,25 @@ export function Empty({title,text}:{title:string;text:string}){return <div class
 const LABELS:Record<string,string>={pending:'Pendiente',available:'Disponible',reserved:'Apartado',unavailable:'No disponible',retired:'Retirado',conflict:'Conflicto',ready:'Completo',staging:'En carga',completed:'Aplicada',cancelled:'Cancelada',active:'Activo',inactive:'Inactivo'};
 export function Badge({status}:{status:string}){return <span className={'badge '+status}><span className="status-dot"/>{LABELS[status]||status}</span>}
 export function Pagination({page,total,limit,onChange}:{page:number;total:number;limit:number;onChange:(p:number)=>void}){return <div className="pagination"><span>{num(total)} resultados · Página {page} de {Math.max(1,Math.ceil(total/limit))}</span><div className="flex"><button className="icon-btn" aria-label="Página anterior" onClick={()=>onChange(page-1)} disabled={page<=1}><ChevronLeft size={19}/></button><button className="icon-btn" aria-label="Página siguiente" onClick={()=>onChange(page+1)} disabled={page*limit>=total}><ChevronRight size={19}/></button></div></div>}
-export function PhotoView({path,className='',alt='Fotografía del artículo'}:{path:string|null;className?:string;alt?:string}){
+// Reuse signed URLs for the same shared image during one authenticated session.
+let photoSession='';
+const signedPhotos=new Map<string,{expires:number;promise:Promise<string>}>();
+async function signedPhoto(path:string){
+ const sb=getSupabase(),{data:{session}}=await sb.auth.getSession();
+ const token=session?.access_token??'';
+ if(photoSession!==token){signedPhotos.clear();photoSession=token}
+ if(!token)return '';
+ const cached=signedPhotos.get(path);
+ if(cached&&cached.expires>Date.now())return cached.promise;
+ if(signedPhotos.size>=300)signedPhotos.delete(signedPhotos.keys().next().value!);
+ const promise=sb.storage.from('inventory-images').createSignedUrl(path,600)
+  .then(({data,error})=>{if(error){if(photoSession===token)signedPhotos.delete(path);return ''}return data?.signedUrl??''});
+ signedPhotos.set(path,{expires:Date.now()+480_000,promise});
+ return promise;
+}
+export function PhotoView({path,className='',alt='Fotografía de referencia del modelo'}:{path:string|null;className?:string;alt?:string}){
  const [url,setUrl]=useState('');
- useEffect(()=>{let live=true;setUrl('');if(path){getSupabase().storage.from('inventory-images').createSignedUrl(path,600).then(({data})=>{if(live&&data)setUrl(data.signedUrl)})}return()=>{live=false}},[path]);
+ useEffect(()=>{let live=true;setUrl('');if(path)void signedPhoto(path).then(url=>{if(live)setUrl(url)}).catch(()=>{if(live)setUrl('')});return()=>{live=false}},[path]);
  return url?<img className={'photo-view '+className} src={url} alt={alt}/>:<div className={'photo-placeholder '+className}><ImageIcon size={23}/></div>
 }
 export function Modal({title,subtitle,icon,children,close,wide=false,warning=false}:{title:string;subtitle?:string;icon?:React.ReactNode;children:React.ReactNode;close:()=>void;wide?:boolean;warning?:boolean}){

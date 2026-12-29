@@ -68,6 +68,33 @@ try {
  }
  assert.equal((await query('select ready,photo_count from public.inventory_list where id=$1',[item.id])).rows[0].ready,true);
  await asUser(admin);
+ // Legacy migration: another unit may have its own photo, but gallery is capped.
+ if(!fixture){
+  const second=(await query("select id from public.items where code=$1 and id<>$2 limit 1",[item.code,item.id])).rows[0];
+  const extra=second.id+'/44444444-4444-4444-8444-444444444444.jpg';
+  await query("insert into storage.objects(bucket_id,name) values('inventory-images',$1)",[extra]);
+  await query('select public.add_image($1,$2)',[second.id,extra]);
+ }
+ await db.exec('reset role');
+ const legacy=(await query('select count(*)::int n from public.images')).rows[0].n;
+ await db.exec(readFileSync('supabase/migrations/003_model_gallery.sql','utf8'));
+ await asUser(admin);
+ const gallery=(await query('select * from public.model_images where code=$1 order by position',[item.code])).rows;
+ assert.equal(gallery.length,5);
+ assert.equal((await query('select count(*)::int n from storage.objects')).rows[0].n,legacy);
+ assert.equal((await query('select count(*)::int n from public.images')).rows[0].n,legacy);
+ assert.equal((await query('select photo_count from public.product_list where code=$1',[item.code])).rows[0].photo_count,5);
+ assert.ok((await query('select photo_count,cover_path from public.inventory_list where code=$1',[item.code])).rows.every(r=>r.photo_count===5&&r.cover_path===gallery[0].path));
+ const stats=(await query('select public.dashboard_stats() stats')).rows[0].stats;
+ assert.ok(stats.photo_models<=stats.total);
+ assert.ok(stats.photo_models_pending<stats.photo_models);
+ await asUser(staff);
+ assert.equal((await query('select count(*)::int n from public.model_images where code=$1',[item.code])).rows[0].n,5);
+ assert.equal((await query('select count(*)::int n from storage.objects where name=$1',[gallery[0].path])).rows[0].n,1);
+ assert.equal((await query('select count(*)::int n from public.images')).rows[0].n,0);
+ await assert.rejects(query("select public.model_image_action($1,$2,'delete')",[item.code,gallery[0].id]));
+ await assert.rejects(query('select public.add_image($1,$2)',[item.id,gallery[0].path]));
+ await asUser(admin);
  const repeat=await load(src,master);assert.equal(repeat.report.nuevos,0);assert.equal(repeat.report.retirados,0);assert.equal(repeat.report.sin_cambios,report.unidades);
  if(!fixture){
   const added=[...master,{row_no:2,code:'LGNEW',name:'Secadora LG 25 libras'}];
@@ -85,6 +112,56 @@ try {
  await asUser(admin);const removed=changed.filter(r=>!(r.code===item.code&&r.serial===item.serial&&r.company===item.company));
  const withdrawn=await load(removed,[],true);assert.ok(withdrawn.report.retirados>=1);
  const retired=(await query('select * from public.inventory_list where id=$1',[item.id])).rows[0];assert.equal(retired.present,false);assert.equal(retired.photo_count,5);assert.equal(retired.ready,false);
- await db.exec('reset role');await db.exec('set role anon');await assert.rejects(query('select * from public.items'));await assert.rejects(query('select * from public.brands'));
- console.log('PASS: schema, real import, RLS, photos, readiness, reimport, price/transfer, withdrawal, anonymous access denied.');
+ // Next daily import: new serial inherits gallery (no duplicate files).
+ const fresh={...src[0],row_no:999999,code:item.code,serial:'NUEVA-SERIE-V5',store_code:'02',price_cents:987654};
+ const other={...fresh,row_no:1000000,code:'NUEVOMODELOV5',serial:'OTRA-SERIE-V5',store_code:'01'};
+ await load([...removed,fresh,other],[],true);
+ const newItem=(await query("select * from public.inventory_list where serial='NUEVA-SERIE-V5'")).rows[0];
+ assert.equal(newItem.photo_count,5);assert.equal(newItem.cover_path,gallery[0].path);
+ assert.equal(Number(newItem.price_cents),987654);assert.equal(newItem.store_code,'02');
+ assert.equal((await query('select count(*)::int n from public.model_images where code=$1',[item.code])).rows[0].n,5);
+ // New empty model gallery accepts only 5 photos; staff with a current unit can add.
+ const newModel=(await query("select * from public.product_list where code='NUEVOMODELOV5'")).rows[0];
+ assert.equal(newModel.photo_count,0);
+ // A second branch inherits the same legacy gallery without seeing the first unit.
+ const staff2='33333333-3333-4333-8333-333333333333';
+ await db.exec('reset role');
+ await query("insert into auth.users values ($1,'staff2@usa2.test')",[staff2]);
+ await query("insert into public.profiles(id,email,full_name,role,store_code) values ($1,'staff2@usa2.test','Staff 2','store','02')",[staff2]);
+ await asUser(staff2);
+ assert.equal((await query('select count(*)::int n from public.model_images where code=$1',[item.code])).rows[0].n,5);
+ assert.equal((await query('select count(*)::int n from storage.objects where name=$1',[gallery[0].path])).rows[0].n,1);
+ assert.equal((await query('select count(*)::int n from public.items where id=$1',[item.id])).rows[0].n,0);
+ assert.equal((await query("select public.can_upload_model('NUEVOMODELOV5') ok")).rows[0].ok,false);
+ await assert.rejects(query("insert into storage.objects(bucket_id,name) values('inventory-images',$1)",['models/'+newModel.gallery_id+'/66666666-6666-4666-8666-666666666666.jpg']));
+ await asUser(staff);
+ for(let i=0;i<5;i++){
+  const path='models/'+newModel.gallery_id+'/55555555-5555-4555-8555-55555555555'+i+'.jpg';
+  await query("insert into storage.objects(bucket_id,name) values('inventory-images',$1)",[path]);
+  await query("select public.add_model_image('NUEVOMODELOV5',$1)",[path]);
+ }
+ const excess='models/'+newModel.gallery_id+'/55555555-5555-4555-8555-555555555555.jpg';
+ await query("insert into storage.objects(bucket_id,name) values('inventory-images',$1)",[excess]);
+ await assert.rejects(query("select public.add_model_image('NUEVOMODELOV5',$1)",[excess]));
+ await query('delete from storage.objects where name=$1',[excess]);
+ const newGallery=(await query("select * from public.model_images where code='NUEVOMODELOV5' order by position")).rows;
+ assert.equal(newGallery.length,5);
+ await asUser(staff2);
+ assert.equal((await query("select count(*)::int n from public.model_images where code='NUEVOMODELOV5'")).rows[0].n,0);
+ assert.equal((await query('select count(*)::int n from storage.objects where name=$1',[newGallery[0].path])).rows[0].n,0);
+ await asUser(staff);
+ await query('delete from storage.objects where name=$1',[newGallery[0].path]);
+ assert.equal((await query('select count(*)::int n from storage.objects where name=$1',[newGallery[0].path])).rows[0].n,1);
+ await asUser(admin);
+ await query("select public.model_image_action('NUEVOMODELOV5',$1,'cover')",[newGallery[4].id]);
+ assert.equal((await query("select cover_path from public.product_list where code='NUEVOMODELOV5'")).rows[0].cover_path,newGallery[4].path);
+ const path=(await query("select public.model_image_action('NUEVOMODELOV5',$1,'delete') path",[newGallery[0].id])).rows[0].path;
+ assert.equal(path,newGallery[0].path);
+ await query('delete from storage.objects where name=$1',[path]);
+ assert.equal((await query("select photo_count from public.product_list where code='NUEVOMODELOV5'")).rows[0].photo_count,4);
+ const previousPath=(await query("select public.model_image_action($1,$2,'delete') path",[item.code,gallery[0].id])).rows[0].path;
+ assert.equal(previousPath,null); // legacy file stays archived
+ assert.equal((await query('select count(*)::int n from storage.objects where name=$1',[gallery[0].path])).rows[0].n,1);
+ await db.exec('reset role');await db.exec('set role anon');await assert.rejects(query('select * from public.model_images'));await assert.rejects(query('select * from public.items'));await assert.rejects(query('select * from public.brands'));
+ console.log('PASS: schema, real import, RLS, shared model galleries, inherited images, storage cap, readiness, reimport, price/transfer, withdrawal, anonymous access denied.');
 }finally{await db.close()}

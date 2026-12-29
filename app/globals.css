@@ -80,3 +80,18 @@
 .login-form .login-button svg{order:initial}
 .table-search-form{width:min(100%,430px)}
 @media(max-width:850px){.table-search-form{width:100%}}
+
+/* V5: one model gallery, shared by its serialized units */
+.model-gallery{display:flex;flex-direction:column;gap:14px}
+.gallery-heading{display:flex;align-items:center;gap:12px}
+.gallery-heading h2{margin:0 0 3px}
+.gallery-emblem{width:40px;height:40px;border-radius:11px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;flex-shrink:0}
+.gallery-reference{display:flex;align-items:flex-start;gap:9px;padding:12px;border:1px solid var(--line);border-radius:9px;color:var(--muted);background:var(--surface-soft);font-size:13px;line-height:1.5}
+.gallery-reference svg{flex-shrink:0;margin-top:2px;color:var(--accent)}
+.gallery-complete{display:flex;align-items:center;gap:9px;background:var(--accent-soft);color:var(--accent);border-radius:9px;padding:12px;font-size:13px;font-weight:600}
+.gallery-complete svg{flex-shrink:0}
+.gallery-confirm{display:flex;flex-direction:column;gap:10px;padding:14px;border:1px solid #e7a6a6;border-radius:10px}
+.gallery-confirm p,.gallery-permissions{font-size:12px;margin:5px 0 0}
+.model-row-actions{display:flex;gap:6px;align-items:center;white-space:nowrap}
+.model-gallery .photo-grid{margin-top:0}
+.model-gallery .photo-bar{margin:0}

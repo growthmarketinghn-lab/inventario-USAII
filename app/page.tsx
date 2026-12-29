@@ -19,7 +19,7 @@ const GROUPS=[
 ] as const;
 function initials(name:string){return name.trim().split(/\s+/).slice(0,2).map(s=>s[0]?.toUpperCase()).join('')}
 export default function Home(){
- const [profile,setProfile]=useState<Profile|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[page,setPage]=useState<Page>('dashboard'),[detail,setDetail]=useState<string|null>(null),[filters,setFilters]=useState<Filters>(initialFilters),[mobile,setMobile]=useState(false),[collapsed,setCollapsed]=useState(false),[theme,setTheme]=useState<'light'|'dark'>('light'),[toast,setToast]=useState(''),[search,setSearch]=useState(''),[menu,setMenu]=useState(false),[modelBrand,setModelBrand]=useState('');
+ const [profile,setProfile]=useState<Profile|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[page,setPage]=useState<Page>('dashboard'),[detail,setDetail]=useState<string|null>(null),[filters,setFilters]=useState<Filters>(initialFilters),[mobile,setMobile]=useState(false),[collapsed,setCollapsed]=useState(false),[theme,setTheme]=useState<'light'|'dark'>('light'),[toast,setToast]=useState(''),[search,setSearch]=useState(''),[menu,setMenu]=useState(false),[modelBrand,setModelBrand]=useState(''),[pendingModelPhotos,setPendingModelPhotos]=useState(false);
  const searchRef=useRef<HTMLInputElement>(null);
  async function refreshProfile(){
   try{
@@ -34,7 +34,7 @@ export default function Home(){
  useEffect(()=>{document.documentElement.dataset.theme=theme},[theme]);
  useEffect(()=>{if(!toast)return;const t=setTimeout(()=>setToast(''),4500);return()=>clearTimeout(t)},[toast]);
  useEffect(()=>{function onKey(e:KeyboardEvent){if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();searchRef.current?.focus()}if(e.key==='Escape'){setMenu(false);setMobile(false)}}window.addEventListener('keydown',onKey);return()=>window.removeEventListener('keydown',onKey)},[]);
- function navigate(p:Page){if(p==='models')setModelBrand('');setPage(p);setDetail(null);setMobile(false);setMenu(false)}
+ function navigate(p:Page){if(p==='models'){setModelBrand('');setPendingModelPhotos(false)}setPage(p);setDetail(null);setMobile(false);setMenu(false)}
  function showInventory(f:Partial<Filters>={}){setFilters({...initialFilters,...f});navigate('inventory')}
  function openItem(id:string){navigate('inventory');setDetail(id)}
  function toggleTheme(){const next=theme==='dark'?'light':'dark';setTheme(next);localStorage.setItem('usa2-theme',next)}
@@ -55,9 +55,9 @@ export default function Home(){
    <div className="header-right"><button className="icon-btn theme-toggle" onClick={toggleTheme} aria-label={theme==='dark'?'Activar modo claro':'Activar modo oscuro'} title={theme==='dark'?'Modo claro':'Modo oscuro'}>{theme==='dark'?<Sun size={19}/>:<Moon size={19}/>}</button><span className="header-divider"/><div className="account-wrap"><button className="account-button" onClick={()=>setMenu(!menu)} aria-expanded={menu} aria-label="Cuenta de usuario"><span className="avatar">{initials(profile.full_name)}</span><span className="user-name"><b>{profile.full_name}</b><small>{role}</small></span><ChevronDown size={16}/></button>{menu&&<><div className="menu-scrim" onClick={()=>setMenu(false)}/><div className="account-menu"><div><strong>{profile.full_name}</strong><small>{profile.email}</small></div><button onClick={logout}><LogOut size={17}/> Cerrar sesión</button></div></>}</div></div>
   </header>
   <main className="content">
-   {page==='dashboard'&&<Dashboard profile={profile} goInventory={showInventory} goImport={()=>navigate('imports')} openItem={openItem}/>}
+   {page==='dashboard'&&<Dashboard profile={profile} goInventory={showInventory} goImport={()=>navigate('imports')} openItem={openItem} goPhotoModels={()=>{navigate('models');setPendingModelPhotos(true)}}/>}
    {page==='inventory'&&(detail?<ItemDetail id={detail} profile={profile} back={()=>setDetail(null)} notify={setToast}/>:<Inventory profile={profile} filters={filters} setFilters={setFilters} open={setDetail}/>)}
-   {admin&&page==='models'&&<Models key={modelBrand} notify={setToast} initialBrand={modelBrand}/>}
+   {admin&&page==='models'&&<Models key={modelBrand+':'+pendingModelPhotos} notify={setToast} initialBrand={modelBrand} pendingPhotos={pendingModelPhotos}/>}
    {admin&&page==='brands'&&<Brands notify={setToast} openModels={b=>{navigate('models');setModelBrand(b)}}/>}
    {admin&&page==='imports'&&<Imports notify={setToast} userId={profile.id}/>}
    {admin&&page==='issues'&&<Issues/>}
