@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
-import {Box,ChevronDown,FileUp,LayoutDashboard,LogOut,Menu,Package,ShieldAlert,Users,History,Search,Moon,Sun,PanelLeftClose,PanelLeftOpen,ArrowRight,LoaderCircle,Eye,EyeOff,X,Tag,LockKeyhole,Mail,Building2} from 'lucide-react';
+import {Box,ChevronDown,FileUp,LayoutDashboard,LogOut,Menu,Package,ShieldAlert,Users,History,Moon,Sun,PanelLeftClose,PanelLeftOpen,ArrowRight,LoaderCircle,Eye,EyeOff,X,Tag,LockKeyhole,Mail,Building2} from 'lucide-react';
 import {getSupabase,checked} from '@/lib/supabase';
 import {Profile} from '@/lib/types';
 import {STORES} from '@/lib/dbf';
@@ -8,6 +8,7 @@ import {Dashboard} from '@/components/dashboard';
 import {Inventory,ItemDetail,Filters,initialFilters} from '@/components/inventory';
 import {Models} from '@/components/models';
 import {Brands} from '@/components/brands';
+import {QuickSearch} from '@/components/quick-search';
 import {Imports,Issues} from '@/components/imports';
 import {UsersPanel,Audit} from '@/components/users';
 import {ErrorBox,Logo,Loading} from '@/components/ui';
@@ -19,7 +20,7 @@ const GROUPS=[
 ] as const;
 function initials(name:string){return name.trim().split(/\s+/).slice(0,2).map(s=>s[0]?.toUpperCase()).join('')}
 export default function Home(){
- const [profile,setProfile]=useState<Profile|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[page,setPage]=useState<Page>('dashboard'),[detail,setDetail]=useState<string|null>(null),[filters,setFilters]=useState<Filters>(initialFilters),[mobile,setMobile]=useState(false),[collapsed,setCollapsed]=useState(false),[theme,setTheme]=useState<'light'|'dark'>('light'),[toast,setToast]=useState(''),[search,setSearch]=useState(''),[menu,setMenu]=useState(false),[modelBrand,setModelBrand]=useState(''),[pendingModelPhotos,setPendingModelPhotos]=useState(false);
+ const [profile,setProfile]=useState<Profile|null>(null),[loading,setLoading]=useState(true),[error,setError]=useState(''),[page,setPage]=useState<Page>('dashboard'),[detail,setDetail]=useState<string|null>(null),[filters,setFilters]=useState<Filters>(initialFilters),[mobile,setMobile]=useState(false),[collapsed,setCollapsed]=useState(false),[theme,setTheme]=useState<'light'|'dark'>('light'),[toast,setToast]=useState(''),[menu,setMenu]=useState(false),[modelBrand,setModelBrand]=useState(''),[pendingModelPhotos,setPendingModelPhotos]=useState(false);
  const searchRef=useRef<HTMLInputElement>(null);
  async function refreshProfile(){
   try{
@@ -51,7 +52,7 @@ export default function Home(){
    <div className="sidebar-bottom"><span className="avatar side-avatar">{initials(profile.full_name)}</span><div className="side-account"><strong>{profile.full_name}</strong><small>{role}</small></div><button className="icon-btn side-logout" aria-label="Cerrar sesión" title="Cerrar sesión" onClick={logout}><LogOut size={17}/></button></div>
   </aside>
   <div className="workspace"><header className="topbar">
-   <div className="header-left"><button className="icon-btn sidebar-toggle" onClick={toggleSidebar} aria-label="Alternar menú" title="Alternar menú">{collapsed?<PanelLeftOpen size={21}/>:<PanelLeftClose size={21}/>}</button><form className="global-search" onSubmit={e=>{e.preventDefault();if(search.trim())showInventory({q:search.trim()})}}><Search size={18}/><input ref={searchRef} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Buscar artículos, códigos o series" aria-label="Buscar inventario"/><kbd>Ctrl K</kbd></form></div>
+   <div className="header-left"><button className="icon-btn sidebar-toggle" onClick={toggleSidebar} aria-label="Alternar menú" title="Alternar menú">{collapsed?<PanelLeftOpen size={21}/>:<PanelLeftClose size={21}/>}</button><QuickSearch inputRef={searchRef} onSearch={q=>showInventory({q})} onOpen={(id,q)=>{setFilters({...initialFilters,q});openItem(id)}}/></div>
    <div className="header-right"><button className="icon-btn theme-toggle" onClick={toggleTheme} aria-label={theme==='dark'?'Activar modo claro':'Activar modo oscuro'} title={theme==='dark'?'Modo claro':'Modo oscuro'}>{theme==='dark'?<Sun size={19}/>:<Moon size={19}/>}</button><span className="header-divider"/><div className="account-wrap"><button className="account-button" onClick={()=>setMenu(!menu)} aria-expanded={menu} aria-label="Cuenta de usuario"><span className="avatar">{initials(profile.full_name)}</span><span className="user-name"><b>{profile.full_name}</b><small>{role}</small></span><ChevronDown size={16}/></button>{menu&&<><div className="menu-scrim" onClick={()=>setMenu(false)}/><div className="account-menu"><div><strong>{profile.full_name}</strong><small>{profile.email}</small></div><button onClick={logout}><LogOut size={17}/> Cerrar sesión</button></div></>}</div></div>
   </header>
   <main className="content">

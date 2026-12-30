@@ -1,7 +1,8 @@
 'use client';
 import {useEffect,useState,useRef} from 'react';
-import {AlertCircle,CheckCircle2,ImageIcon,LoaderCircle,Package,ChevronLeft,ChevronRight,Info,X,Boxes,ShieldAlert,SquarePen,CheckCircle,FileCheck} from 'lucide-react';
+import {AlertCircle,CheckCircle2,ImageIcon,LoaderCircle,Package,ChevronLeft,ChevronRight,Info,X,Boxes,ShieldAlert,SquarePen,CheckCircle,FileCheck,ZoomIn} from 'lucide-react';
 import {getSupabase} from '@/lib/supabase';
+import {ImageZoom} from './image-zoom';
 export const num=(v:number|null|undefined)=>Number(v??0).toLocaleString('es-HN');
 export const money=(v:number|null)=>v===null?'Sin precio':new Intl.NumberFormat('es-HN',{style:'currency',currency:'HNL',minimumFractionDigits:2}).format(v/100);
 export const date=(v:string|null|undefined)=>v?new Date(v).toLocaleString('es-HN',{timeZone:'America/Tegucigalpa',dateStyle:'medium',timeStyle:'short'}):'—';
@@ -31,9 +32,11 @@ async function signedPhoto(path:string){
  return promise;
 }
 export function PhotoView({path,className='',alt='Fotografía de referencia del modelo'}:{path:string|null;className?:string;alt?:string}){
- const [url,setUrl]=useState('');
- useEffect(()=>{let live=true;setUrl('');if(path)void signedPhoto(path).then(url=>{if(live)setUrl(url)}).catch(()=>{if(live)setUrl('')});return()=>{live=false}},[path]);
- return url?<img className={'photo-view '+className} src={url} alt={alt}/>:<div className={'photo-placeholder '+className}><ImageIcon size={23}/></div>
+ const [url,setUrl]=useState(''),[expanded,setExpanded]=useState(false);
+ const currentPath=useRef(path);currentPath.current=path;
+ useEffect(()=>{let live=true;setUrl('');setExpanded(false);if(path)void signedPhoto(path).then(url=>{if(live)setUrl(url)}).catch(()=>{if(live)setUrl('')});return()=>{live=false}},[path]);
+ async function openZoom(){if(!path)return;const target=path;try{const fresh=await signedPhoto(target);if(currentPath.current!==target)return;if(fresh)setUrl(fresh);setExpanded(true)}catch{if(currentPath.current===target)setExpanded(true)}}
+ return url?<><button type="button" className={'photo-zoom-trigger '+className} aria-label={'Ampliar '+alt} title="Ampliar fotografía" onClick={openZoom}><img className="photo-view" src={url} alt={alt}/><span className="photo-zoom-icon" aria-hidden="true"><ZoomIn size={16}/></span></button>{expanded&&<ImageZoom url={url} alt={alt} onClose={()=>setExpanded(false)}/>}</>:<div className={'photo-placeholder '+className}><ImageIcon size={23}/></div>
 }
 export function Modal({title,subtitle,icon,children,close,wide=false,warning=false}:{title:string;subtitle?:string;icon?:React.ReactNode;children:React.ReactNode;close:()=>void;wide?:boolean;warning?:boolean}){
  const ref=useRef<HTMLElement>(null),closeRef=useRef(close);closeRef.current=close;
